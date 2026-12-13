@@ -22,6 +22,7 @@ const {
     help,
     historyStart,
     historyStartRunning,
+    isCursorHiddenAfter,
     parseArgs,
     isResponseTo,
     UNFINISHED_ESCAPE,
@@ -88,6 +89,7 @@ function fakeCommand(item, index = 0) {
     historyAlternateScreen: "",
     addHistoryStart: false,
     isOnAlternateScreen: false,
+    isCursorHidden: false,
     statusFromRules: item.statusFromRules,
     defaultStatus: undefined,
     statusRules: [],
@@ -1418,6 +1420,30 @@ describe("append history", () => {
 
   test("max history 0", () => {
     expect(appendHistory("a", "b", 0)).toBe("");
+  });
+});
+
+describe("cursor visibility", () => {
+  const HIDE = "\x1B[?25l";
+  const SHOW = "\x1B[?25h";
+
+  test("unchanged without escapes", () => {
+    expect(isCursorHiddenAfter("a\n", false)).toBe(false);
+    expect(isCursorHiddenAfter("a\n", true)).toBe(true);
+  });
+
+  test("last escape wins", () => {
+    expect(isCursorHiddenAfter(`${HIDE}a`, false)).toBe(true);
+    expect(isCursorHiddenAfter(`${SHOW}a`, true)).toBe(false);
+    expect(isCursorHiddenAfter(`${HIDE}a${SHOW}b`, false)).toBe(false);
+    expect(isCursorHiddenAfter(`${SHOW}a${HIDE}b`, false)).toBe(true);
+  });
+
+  test("survives the history being truncated at a clear", () => {
+    const CLEAR = "\x1B[2J\x1B[3J\x1B[H";
+    const data = `${HIDE}starting\n${CLEAR}compiled\n`;
+    expect(appendHistory("", data, 100)).toBe("compiled\n");
+    expect(isCursorHiddenAfter(data, false)).toBe(true);
   });
 });
 

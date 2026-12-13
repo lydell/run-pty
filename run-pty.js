@@ -92,6 +92,7 @@ const SHOW_CURSOR = "\x1B[?25h";
 const ENABLE_ALTERNATE_SCREEN = "\x1B[?1049h";
 const DISABLE_ALTERNATE_SCREEN = "\x1B[?1049l";
 const ALTERNATE_SCREEN_REGEX = /(\x1B\[\?1049[hl])/;
+const CURSOR_VISIBILITY_REGEX = /\x1B\[\?25([hl])/g;
 const DISABLE_BRACKETED_PASTE_MODE = "\x1B[?2004l";
 const DISABLE_APPLICATION_CURSOR_KEYS = "\x1B[?1l"; // https://www.vt100.net/docs/vt510-rm/DECCKM.html
 // https://vt100.net/docs/vt510-rm/DECAWM.html
@@ -1210,6 +1211,23 @@ const GRAPHIC_RENDITIONS = /(\x1B\[(?:\d+(?:;\d+)*)?m)/g;
 const removeGraphicRenditions = (string) =>
   string.replace(GRAPHIC_RENDITIONS, "");
 
+/**
+ * The history is truncated at clears, which can remove the escape that hid the
+ * cursor. So remember whether the command has hidden the cursor, to be able to
+ * restore it when switching to the command.
+ *
+ * @param {string} data
+ * @param {boolean} isCursorHidden
+ * @returns {boolean}
+ */
+const isCursorHiddenAfter = (data, isCursorHidden) => {
+  let result = isCursorHidden;
+  for (const match of data.matchAll(CURSOR_VISIBILITY_REGEX)) {
+    result = match[1] === "l";
+  }
+  return result;
+};
+
 // https://github.com/microsoft/terminal/blob/main/doc/specs/%234999%20-%20Improved%20keyboard%20handling%20in%20Conpty.md
 // All fields are optional. These are the fields:
 // 1. Virtual key code: Captured by the regex. Needed for the arrow keys.
@@ -1631,6 +1649,7 @@ class Command {
     this.onExit = onExit;
     this.addHistoryStart = addHistoryStart;
     this.isOnAlternateScreen = false;
+    this.isCursorHidden = false;
     /** @type {Status} */
     this.status = { tag: "Waiting" };
     /** @type {string | undefined} */
@@ -1673,6 +1692,7 @@ class Command {
       : "";
     this.historyAlternateScreen = "";
     this.isOnAlternateScreen = false;
+    this.isCursorHidden = false;
     this.unfinishedEscapeBuffer = "";
     this.hasSetTitle = false;
     this.statusFromRules = extractStatus(this.defaultStatus);
@@ -1854,6 +1874,7 @@ class Command {
    */
   pushHistory(data) {
     const previousStatusFromRules = this.statusFromRules;
+    this.isCursorHidden = isCursorHiddenAfter(data, this.isCursorHidden);
 
     for (const part of data.split(ALTERNATE_SCREEN_REGEX)) {
       switch (part) {
@@ -2122,7 +2143,7 @@ const runInteractively = (commandDescriptions, autoExit) => {
     }
 
     process.stdout.write(
-      SHOW_CURSOR +
+      (command.isCursorHidden ? HIDE_CURSOR : SHOW_CURSOR) +
         DISABLE_ALTERNATE_SCREEN +
         DISABLE_APPLICATION_CURSOR_KEYS +
         DISABLE_MOUSE +
@@ -3189,6 +3210,7 @@ module.exports = {
     help,
     historyStart,
     historyStartRunning,
+    isCursorHiddenAfter,
     parseArgs,
     isResponseTo,
     UNFINISHED_ESCAPE,
