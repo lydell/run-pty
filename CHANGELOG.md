@@ -1,3 +1,15 @@
+### Version 7.0.1 (2026-12-13)
+
+The version 7.0.0 release notes say:
+
+> For each command, run-pty keeps all the output from the command and re-prints it when you switch back to it. To save memory, run-pty clears the saved history when the command clears the screen, since it won’t be visible again. (Fun fact: That is not quite correct, since we also lose terminal escape codes the command printed along with the cut text, and terminal escape codes set terminal state, which no longer will be set. In practice it works pretty well, though.) run-pty also has a cap on how much history it stores.
+
+That “fun fact” turns out to be extra fun for one case: Whether the cursor is shown or not.
+
+run-pty hides the cursor in the dashboard, and shows it whenever you focus a command. On top of that, the command itself might hide the cursor. If you switch to the dashboard and back to the command, what happens to the cursor? First, run-pty shows it. Then, it replays the command’s history, which hides it again. In practice you never see the cursor flash by. But there is one edge case: If the command clears the screen, run-pty also clears the command’s history (or trims it when it hits the cap). However, we then also lose the command’s own hiding of the cursor. From then on, the cursor ends up visible, due to run-pty showing it on command focus, even though the command’s intention was to hide it.
+
+This version fixes the above bug, by keeping track of the cursor state of the command. When focusing a command, run-pty restores the cursor to how the command last left it, rather than always showing it. It makes sense to special-case the cursor like this, since run-pty needs to toggle it for the dashboard. Other terminal features controlled by escape codes can still have similar problems, but for now we keep the “in practice it works pretty well, though” mentality for those.
+
 ### Version 7.0.0 (2026-11-21)
 
 This version shows a summary in the tab title (`my-app 🟢3 🔴1`), makes the dashboard scrollable in short terminal windows, removes showing keyboard shortcuts while commands run (to not interfere), and fixes a bunch of process and terminal escape code handling bugs, as well as a few command history edge cases.
